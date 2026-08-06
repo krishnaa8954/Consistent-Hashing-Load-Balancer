@@ -1,82 +1,42 @@
-const User = require("../models/User");
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
 
-const generateTokenAndSetCookie = (res, userId) => {
-  const token = jwt.sign({ id: userId }, process.env.JWT_SECRET, {
-    expiresIn: "30d",
-  });
-
-  res.cookie("token", token, {
-    httpOnly: true,
-    secure: false,
-    sameSite: "strict",
-    maxAge: 30 * 24 * 60 * 60 * 1000,
-  });
-};
-
-const signup = async (req, res) => {
-  const { name, email, password } = req.body;
+const protect = async (req, res, next) => {
   try {
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: "Please enter all fields" });
+    let token;
+
+    if (req.cookies.token) {
+      token = req.cookies.token;
     }
 
-    const userExists = await User.findOne({ email });
-    if (userExists) {
-      return res.status(400).json({ error: "Email is already registered" });
+    if (!token && req.headers.authorization?.startsWith("Bearer")) {
+      token = req.headers.authorization.split(" ")[1];
     }
 
-    const user = await User.create({ name, email, password });
-    generateTokenAndSetCookie(res, user._id);
-
-    res.status(201).json({
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-};
-
-const login = async (req, res) => {
-  const { email, password } = req.body;
-  try {
-    if (!email || !password) {
-      return res.status(400).json({ error: "Please enter email and password" });
-    }
-
-    const user = await User.findOne({ email });
-    if (user && (await user.comparePassword(password))) {
-      generateTokenAndSetCookie(res, user._id);
-      res.json({
-        _id: user._id,
-        name: user.name,
-        email: user.email,
+    if (!token) {
+      return res.status(401).json({
+        error: "Not authorized",
       });
-    } else {
-      res.status(401).json({ error: "Invalid email or password" });
     }
-  } catch (error) {
-    res.status(500).json({ error: error.message });
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    req.user = await User.findById(decoded.id).select("-password");
+
+    if (!req.user) {
+      return res.status(401).json({
+        error: "User not found",
+      });
+    }
+
+    next();
+  } catch (err) {
+    return res.status(401).json({
+      error: "Invalid Token",
+    });
   }
-};
-
-const logout = async (req, res) => {
-  res.cookie("token", "", {
-    httpOnly: true,
-    expires: new Date(0),
-  });
-  res.json({ message: "Logged out successfully" });
-};
-
-const getProfile = async (req, res) => {
-  res.json(req.user);
 };
 
 module.exports = {
-  signup,
-  login,
-  logout,
-  getProfile,
+  protect,
 };
