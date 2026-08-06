@@ -8,7 +8,6 @@ const nodeRoutes = require("./routes/nodeRoutes");
 const simulatorRoutes = require("./routes/simulatorRoutes");
 
 const app = express();
-cd
 const allowedOrigins = [
   "http://localhost:5173",
   "https://consistent-hashing-load-balancer.vercel.app",
